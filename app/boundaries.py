@@ -67,8 +67,13 @@ def _load_archive(archive: Path) -> int:
                 geom = shapely_transform(transformer.transform, geom)
                 props = dict(zip(field_names, record.record))
                 props["source"] = archive.name
-                batch.append((source_id, json.dumps(props, ensure_ascii=False, default=str), json.dumps(geom.__geo_interface__), geom.bounds))
-                count += 1
+                properties_json = json.dumps(props, ensure_ascii=False, default=str)
+                # Ein Flurstück kann aus mehreren räumlich getrennten Teilflächen bestehen.
+                # Jede Teilfläche wird als eigenes Polygon gespeichert, damit beide
+                # ihre eigene Nummer und ihr eigenes Popup bekommen.
+                for part in (g for g in getattr(geom, "geoms", [geom]) if not g.is_empty):
+                    batch.append((source_id, properties_json, json.dumps(part.__geo_interface__), part.bounds))
+                    count += 1
 
         db.insert_boundary_features(batch)
         return count
