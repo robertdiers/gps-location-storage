@@ -72,7 +72,8 @@ def index():
       <div class="toolbar">
         <button id="locate-button" type="button">Aktuelle Position</button>
         <button id="save-here-button" type="button" class="primary">Position speichern</button>
-        <label class="inline-toggle"><input id="boundaries-toggle" type="checkbox" checked> Flurstücksgrenzen</label>
+        <label class="inline-toggle"><input id="boundaries-toggle" type="checkbox" checked> Flur Shapes</label>
+        <label class="inline-toggle"><input id="raster-toggle" type="checkbox" checked> Flur Raster</label>
         <span id="gps-status">Noch keine Position ermittelt</span>
         <span id="sync-status" class="sync-status">Online</span>
         <span id="raster-status" class="raster-status" hidden></span>

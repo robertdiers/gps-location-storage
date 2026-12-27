@@ -7,9 +7,9 @@ let selectedMarker = null;
 let currentPosition = null;
 let currentPositionMarker = null;
 let boundariesAvailable = false;
-let rasterLayers = [];
+const rasterLayers = new Map();
 let rasterPollTimer = null;
-const rasterLayerKeys = new Set();
+const RASTER_TOGGLE_KEY = "gps-location-raster-toggle";
 let pendingEntries = [];
 let syncInProgress = false;
 
@@ -40,6 +40,7 @@ const photoCaption = document.querySelector("#photo-caption");
 const newPhotoFile = document.querySelector("#new-photo-file");
 const newPhotoCaption = document.querySelector("#new-photo-caption");
 const boundariesToggle = document.querySelector("#boundaries-toggle");
+const rasterToggle = document.querySelector("#raster-toggle");
 const syncStatus = document.querySelector("#sync-status");
 const rasterStatus = document.querySelector("#raster-status");
 const fields = {
@@ -62,6 +63,23 @@ photoForm.addEventListener("submit", uploadPhoto);
 boundariesToggle.addEventListener("change", () => {
   if (boundariesToggle.checked) loadBoundaries();
   else boundariesLayer.clearLayers();
+});
+try {
+  const savedRasterToggle = localStorage.getItem(RASTER_TOGGLE_KEY);
+  if (savedRasterToggle !== null) rasterToggle.checked = savedRasterToggle === "1";
+} catch (error) {
+  console.warn("Raster toggle preference could not be loaded", error);
+}
+rasterToggle.addEventListener("change", () => {
+  try {
+    localStorage.setItem(RASTER_TOGGLE_KEY, rasterToggle.checked ? "1" : "0");
+  } catch (error) {
+    console.warn("Raster toggle preference could not be saved", error);
+  }
+  for (const layer of rasterLayers.values()) {
+    if (rasterToggle.checked) layer.addTo(map);
+    else map.removeLayer(layer);
+  }
 });
 if (hasLeaflet) {
   map.on("moveend", () => {
@@ -462,9 +480,14 @@ async function initRasters() {
     return;
   }
   if (!Array.isArray(rasters) || rasters.length === 0) {
+    rasterToggle.disabled = true;
+    rasterToggle.checked = false;
+    rasterToggle.closest("label").title = "Keine Raster-Quellen in /rasters geladen.";
     if (rasterStatus) rasterStatus.hidden = true;
     return;
   }
+  rasterToggle.disabled = false;
+  rasterToggle.closest("label").title = "";
 
   const pending = [];
   const failed = [];
@@ -506,8 +529,7 @@ async function initRasters() {
 }
 
 function addRasterLayer(raster) {
-  if (rasterLayerKeys.has(raster.key)) return;
-  rasterLayerKeys.add(raster.key);
+  if (rasterLayers.has(raster.key)) return;
   const options = {
     maxZoom: 22,
     opacity: 0.85,
@@ -521,8 +543,9 @@ function addRasterLayer(raster) {
       [raster.bounds[3], raster.bounds[2]],
     );
   }
-  const layer = L.tileLayer(`/tiles/${encodeURIComponent(raster.key)}/{z}/{x}/{y}.png`, options).addTo(map);
-  rasterLayers.push(layer);
+  const layer = L.tileLayer(`/tiles/${encodeURIComponent(raster.key)}/{z}/{x}/{y}.png`, options);
+  rasterLayers.set(raster.key, layer);
+  if (rasterToggle.checked) layer.addTo(map);
 }
 
 async function initOffline() {
