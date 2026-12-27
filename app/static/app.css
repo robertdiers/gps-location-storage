@@ -50,6 +50,9 @@ button:hover, .button:hover { filter: brightness(0.96); }
 .leaflet-popup-content button { width: 100%; margin-top: 0.4rem; }
 .leaflet-tooltip.flurstueck-label { padding: 0; background: transparent; border: 0; box-shadow: none; color: var(--ink); font-size: 10px; font-weight: 700; white-space: nowrap; text-shadow: 0 0 2px #fff, 0 0 4px #fff, 0 0 6px #fff; pointer-events: none; }
 .hide-flurstueck-labels .leaflet-tooltip.flurstueck-label { display: none; }
+.boundary-info { font-size: 0.85rem; line-height: 1.45; }
+.boundary-empty { color: #b54708; font-style: italic; }
+.boundary-extra { margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.78rem; }
 .photos-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .photo-list { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 .photo-card { display: grid; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--border); border-radius: 12px; background: white; }

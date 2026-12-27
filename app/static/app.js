@@ -30,7 +30,11 @@ const boundariesLayer = hasLeaflet ? L.geoJSON(null, {
     opacity: 0.95,
     fillOpacity: 0,
   },
-  interactive: false,
+  interactive: true,
+  onEachFeature: (feature, layer) => {
+    layer.bindPopup(boundaryInfoHtml(feature.properties), { maxWidth: 300 });
+    layer.on("click", onMapClick);
+  },
 }).addTo(map) : { clearLayers() {}, addData() {} };
 
 const form = document.querySelector("#stone-form");
@@ -125,7 +129,7 @@ if (hasLeaflet) {
   map.on("moveend", () => {
     if (boundariesToggle.checked) loadBoundaries();
   });
-  map.on("click", (event) => fillCoordinates(event.latlng.lat, event.latlng.lng, null, "manual"));
+  map.on("click", onMapClick);
   syncBoundaryLabels();
 }
 
@@ -471,6 +475,42 @@ async function deletePhoto(photoId) {
     return;
   }
   await loadPhotos(fields.id.value);
+}
+
+function onMapClick(event) {
+  fillCoordinates(event.latlng.lat, event.latlng.lng, null, "manual");
+}
+
+function boundaryField(props, keys) {
+  if (!props || typeof props !== "object") return "";
+  const values = new Map(Object.entries(props).map(([key, value]) => [key.toLowerCase(), value]));
+  for (const key of keys) {
+    const value = String(values.get(key) ?? "").trim();
+    if (value) return value;
+  }
+  return "";
+}
+
+function boundaryInfoHtml(props) {
+  const cell = (value) => (String(value ?? "").trim() ? escapeHtml(String(value).trim()) : '<span class="boundary-empty">(leer)</span>');
+  const flurstnr = boundaryField(props, ["flurstnr", "flurstuecksnummer", "flurstueck_nr", "fsnr"]);
+  const gemarkung = boundaryField(props, ["gemarkung", "gemarkungsname", "gemarkungsnr", "gemarkung_nr", "gemrk"]);
+  const flur = boundaryField(props, ["flur", "flurnummer", "flur_nr", "flurnr"]);
+  let html = '<div class="boundary-info">' +
+    `<div><strong>ZIP:</strong> ${cell(props?.source)}</div>` +
+    `<div><strong>Gemarkung:</strong> ${cell(gemarkung)}</div>` +
+    `<div><strong>Flur:</strong> ${cell(flur)}</div>` +
+    `<div><strong>flurstnr:</strong> ${cell(flurstnr)}</div>`;
+  const missing = !flurstnr || !gemarkung || !flur;
+  if (missing) {
+    const extras = Object.entries(props ?? {})
+      .filter(([key, value]) => key.toLowerCase() !== "source" &&
+        /nr|flst|zae|nen|nummer|gemark|flur/i.test(key) && String(value ?? "").trim())
+      .map(([key, value]) => `<div>${escapeHtml(key)}: ${escapeHtml(String(value))}</div>`)
+      .join("");
+    if (extras) html += `<div class="boundary-extra">${extras}</div>`;
+  }
+  return html + "</div>";
 }
 
 function flurstueckLabel(props) {
