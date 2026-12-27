@@ -1,4 +1,5 @@
 const DEFAULT_CENTER = [50.8, 11.2];
+const BOUNDARY_LABEL_MAX_FEATURES = 25;
 
 let stones = [];
 let markers = new Map();
@@ -7,6 +8,7 @@ let selectedMarker = null;
 let currentPosition = null;
 let currentPositionMarker = null;
 let boundariesAvailable = false;
+let boundaryLabelsVisible = false;
 const rasterLayers = new Map();
 let rasterPollTimer = null;
 const RASTER_TOGGLE_KEY = "gps-location-raster-toggle";
@@ -29,6 +31,17 @@ const boundariesLayer = hasLeaflet ? L.geoJSON(null, {
     fillOpacity: 0,
   },
   interactive: false,
+  onEachFeature: (feature, layer) => {
+    if (!boundaryLabelsVisible) return;
+    const label = flurstueckLabel(feature.properties);
+    if (!label) return;
+    layer.bindTooltip(label, {
+      permanent: true,
+      direction: "center",
+      interactive: false,
+      className: "flurstueck-label",
+    });
+  },
 }).addTo(map) : { clearLayers() {}, addData() {} };
 
 const form = document.querySelector("#stone-form");
@@ -432,6 +445,19 @@ async function deletePhoto(photoId) {
   await loadPhotos(fields.id.value);
 }
 
+function flurstueckLabel(props) {
+  if (!props || typeof props !== "object") return "";
+  const values = new Map(Object.entries(props).map(([key, value]) => [key.toLowerCase(), value]));
+  const text = (key) => String(values.get(key) ?? "").trim();
+  const direct = ["flurstnr", "flurstuecksnummer", "flurstueck_nr", "fsnr"]
+    .map(text)
+    .find((value) => value);
+  if (direct) return direct;
+  const zaehler = text("flstnrzae");
+  const nenner = text("flstnrnen");
+  return zaehler ? (nenner ? `${zaehler}/${nenner}` : zaehler) : "";
+}
+
 async function initBoundaries() {
   const response = await fetch("/api/boundaries/status");
   if (!response.ok) return;
@@ -459,6 +485,7 @@ async function loadBoundaries() {
   const response = await fetch(`/api/boundaries?bbox=${bbox}`);
   if (!response.ok) return;
   const data = await response.json();
+  boundaryLabelsVisible = Array.isArray(data.features) && data.features.length <= BOUNDARY_LABEL_MAX_FEATURES;
   boundariesLayer.clearLayers();
   boundariesLayer.addData(data);
 }
