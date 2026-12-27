@@ -1,5 +1,5 @@
 const DEFAULT_CENTER = [50.8, 11.2];
-const BOUNDARY_LABEL_MAX_FEATURES = 100;
+const BOUNDARY_LABEL_MAX_FEATURES = 40;
 
 let stones = [];
 let markers = new Map();
@@ -8,7 +8,7 @@ let selectedMarker = null;
 let currentPosition = null;
 let currentPositionMarker = null;
 let boundariesAvailable = false;
-let boundaryLabelSlots = 0;
+let boundaryLabelsVisible = false;
 const rasterLayers = new Map();
 let rasterPollTimer = null;
 const RASTER_TOGGLE_KEY = "gps-location-raster-toggle";
@@ -32,10 +32,9 @@ const boundariesLayer = hasLeaflet ? L.geoJSON(null, {
   },
   interactive: false,
   onEachFeature: (feature, layer) => {
-    if (boundaryLabelSlots <= 0) return;
+    if (!boundaryLabelsVisible) return;
     const label = flurstueckLabel(feature.properties);
     if (!label) return;
-    boundaryLabelSlots -= 1;
     layer.bindTooltip(label, {
       permanent: true,
       direction: "center",
@@ -476,7 +475,7 @@ async function initBoundaries() {
 
 async function loadBoundaries() {
   if (!boundariesAvailable || !hasLeaflet) return;
-  const bounds = map.getBounds().pad(0.2);
+  const bounds = map.getBounds();
   const bbox = [
     bounds.getWest(),
     bounds.getSouth(),
@@ -486,7 +485,7 @@ async function loadBoundaries() {
   const response = await fetch(`/api/boundaries?bbox=${bbox}`);
   if (!response.ok) return;
   const data = await response.json();
-  boundaryLabelSlots = BOUNDARY_LABEL_MAX_FEATURES;
+  boundaryLabelsVisible = Array.isArray(data.features) && data.features.length < BOUNDARY_LABEL_MAX_FEATURES;
   boundariesLayer.clearLayers();
   boundariesLayer.addData(data);
 }
