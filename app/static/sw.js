@@ -1,4 +1,4 @@
-const CACHE_NAME = "gps-location-v11";
+const CACHE_NAME = "gps-location-v12";
 const APP_SHELL = [
   "/",
   "/static/app.css",

@@ -1,5 +1,5 @@
 const DEFAULT_CENTER = [50.8, 11.2];
-const BOUNDARY_LABEL_MAX_FEATURES = 40;
+const BOUNDARY_LABEL_MIN_ZOOM = 14;
 
 let stones = [];
 let markers = new Map();
@@ -8,7 +8,6 @@ let selectedMarker = null;
 let currentPosition = null;
 let currentPositionMarker = null;
 let boundariesAvailable = false;
-let boundaryLabelsVisible = false;
 const rasterLayers = new Map();
 let rasterPollTimer = null;
 const RASTER_TOGGLE_KEY = "gps-location-raster-toggle";
@@ -32,7 +31,6 @@ const boundariesLayer = hasLeaflet ? L.geoJSON(null, {
   },
   interactive: false,
   onEachFeature: (feature, layer) => {
-    if (!boundaryLabelsVisible) return;
     const label = flurstueckLabel(feature.properties);
     if (!label) return;
     layer.bindTooltip(label, {
@@ -94,11 +92,19 @@ rasterToggle.addEventListener("change", () => {
     else map.removeLayer(layer);
   }
 });
+function updateBoundaryLabels() {
+  if (!hasLeaflet) return;
+  map.getContainer().classList.toggle("hide-flurstueck-labels", map.getZoom() < BOUNDARY_LABEL_MIN_ZOOM);
+}
+
 if (hasLeaflet) {
+  map.on("zoom", updateBoundaryLabels);
+  map.on("zoomend", updateBoundaryLabels);
   map.on("moveend", () => {
     if (boundariesToggle.checked) loadBoundaries();
   });
   map.on("click", (event) => fillCoordinates(event.latlng.lat, event.latlng.lng, null, "manual"));
+  updateBoundaryLabels();
 }
 
 loadStones();
@@ -485,9 +491,9 @@ async function loadBoundaries() {
   const response = await fetch(`/api/boundaries?bbox=${bbox}`);
   if (!response.ok) return;
   const data = await response.json();
-  boundaryLabelsVisible = Array.isArray(data.features) && data.features.length < BOUNDARY_LABEL_MAX_FEATURES;
   boundariesLayer.clearLayers();
   boundariesLayer.addData(data);
+  updateBoundaryLabels();
 }
 
 async function initRasters() {
