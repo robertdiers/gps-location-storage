@@ -1,5 +1,6 @@
 const DEFAULT_CENTER = [50.8, 11.2];
 const BOUNDARY_LABEL_MIN_ZOOM = 14;
+const BOUNDARY_LABEL_MAX_FEATURES = 120;
 
 let stones = [];
 let markers = new Map();
@@ -30,16 +31,6 @@ const boundariesLayer = hasLeaflet ? L.geoJSON(null, {
     fillOpacity: 0,
   },
   interactive: false,
-  onEachFeature: (feature, layer) => {
-    const label = flurstueckLabel(feature.properties);
-    if (!label) return;
-    layer.bindTooltip(label, {
-      permanent: true,
-      direction: "center",
-      interactive: false,
-      className: "flurstueck-label",
-    });
-  },
 }).addTo(map) : { clearLayers() {}, addData() {} };
 
 const form = document.querySelector("#stone-form");
@@ -92,19 +83,50 @@ rasterToggle.addEventListener("change", () => {
     else map.removeLayer(layer);
   }
 });
-function updateBoundaryLabels() {
+function attachBoundaryLabel(layer) {
+  if (layer._flurstueckLabelBound) return true;
+  const label = flurstueckLabel(layer.feature.properties);
+  if (!label) return false;
+  layer.bindTooltip(label, {
+    permanent: true,
+    direction: "center",
+    interactive: false,
+    className: "flurstueck-label",
+  });
+  layer._flurstueckLabelBound = true;
+  return true;
+}
+
+function setBoundaryLabelsHidden(hidden) {
+  const container = map.getContainer();
+  if (container.classList.contains("hide-flurstueck-labels") !== hidden) {
+    container.classList.toggle("hide-flurstueck-labels", hidden);
+  }
+}
+
+function syncBoundaryLabels() {
   if (!hasLeaflet) return;
-  map.getContainer().classList.toggle("hide-flurstueck-labels", map.getZoom() < BOUNDARY_LABEL_MIN_ZOOM);
+  const show = map.getZoom() >= BOUNDARY_LABEL_MIN_ZOOM;
+  setBoundaryLabelsHidden(!show);
+  let count = 0;
+  boundariesLayer.eachLayer((layer) => {
+    if (show && count < BOUNDARY_LABEL_MAX_FEATURES) {
+      if (attachBoundaryLabel(layer)) count += 1;
+    } else if (layer._flurstueckLabelBound) {
+      layer.unbindTooltip();
+      layer._flurstueckLabelBound = false;
+    }
+  });
 }
 
 if (hasLeaflet) {
-  map.on("zoom", updateBoundaryLabels);
-  map.on("zoomend", updateBoundaryLabels);
+  map.on("zoom", () => setBoundaryLabelsHidden(map.getZoom() < BOUNDARY_LABEL_MIN_ZOOM));
+  map.on("zoomend", syncBoundaryLabels);
   map.on("moveend", () => {
     if (boundariesToggle.checked) loadBoundaries();
   });
   map.on("click", (event) => fillCoordinates(event.latlng.lat, event.latlng.lng, null, "manual"));
-  updateBoundaryLabels();
+  syncBoundaryLabels();
 }
 
 loadStones();
@@ -493,7 +515,7 @@ async function loadBoundaries() {
   const data = await response.json();
   boundariesLayer.clearLayers();
   boundariesLayer.addData(data);
-  updateBoundaryLabels();
+  syncBoundaryLabels();
 }
 
 async function initRasters() {
