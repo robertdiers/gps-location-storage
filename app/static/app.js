@@ -491,20 +491,27 @@ function boundaryField(props, keys) {
   return "";
 }
 
+const FLURSTNR_KEYS = ["flurstnr", "flurstuecksnummer", "flurstueck_nr", "fsnr"];
+const GEMARKUNG_KEYS = ["gemarkung", "gemarkungsname", "gemarkungsnr", "gemarkung_nr", "gemrk"];
+const FLUR_KEYS = ["flur", "flurnummer", "flur_nr", "flurnr"];
+const ZAEHLER_KEYS = ["flstnrzae", "flurstnrzae"];
+const NENNER_KEYS = ["flstnrnen", "flurstnrnen"];
+const HANDLED_BOUNDARY_KEYS = new Set(["source", ...FLURSTNR_KEYS, ...GEMARKUNG_KEYS, ...FLUR_KEYS, ...ZAEHLER_KEYS, ...NENNER_KEYS]);
+
 function boundaryInfoHtml(props) {
   const cell = (value) => (String(value ?? "").trim() ? escapeHtml(String(value).trim()) : '<span class="boundary-empty">(leer)</span>');
-  const flurstnr = boundaryField(props, ["flurstnr", "flurstuecksnummer", "flurstueck_nr", "fsnr"]);
-  const gemarkung = boundaryField(props, ["gemarkung", "gemarkungsname", "gemarkungsnr", "gemarkung_nr", "gemrk"]);
-  const flur = boundaryField(props, ["flur", "flurnummer", "flur_nr", "flurnr"]);
+  const flurstnr = flurstueckLabel(props);
+  const gemarkung = boundaryField(props, GEMARKUNG_KEYS);
+  const flur = boundaryField(props, FLUR_KEYS);
   let html = '<div class="boundary-info">' +
     `<div><strong>ZIP:</strong> ${cell(props?.source)}</div>` +
     `<div><strong>Gemarkung:</strong> ${cell(gemarkung)}</div>` +
     `<div><strong>Flur:</strong> ${cell(flur)}</div>` +
-    `<div><strong>flurstnr:</strong> ${cell(flurstnr)}</div>`;
+    `<div><strong>Flurstücksnummer:</strong> ${cell(flurstnr)}</div>`;
   const missing = !flurstnr || !gemarkung || !flur;
   if (missing) {
     const extras = Object.entries(props ?? {})
-      .filter(([key, value]) => key.toLowerCase() !== "source" &&
+      .filter(([key, value]) => !HANDLED_BOUNDARY_KEYS.has(key.toLowerCase()) &&
         /nr|flst|zae|nen|nummer|gemark|flur/i.test(key) && String(value ?? "").trim())
       .map(([key, value]) => `<div>${escapeHtml(key)}: ${escapeHtml(String(value))}</div>`)
       .join("");
@@ -514,16 +521,12 @@ function boundaryInfoHtml(props) {
 }
 
 function flurstueckLabel(props) {
-  if (!props || typeof props !== "object") return "";
-  const values = new Map(Object.entries(props).map(([key, value]) => [key.toLowerCase(), value]));
-  const text = (key) => String(values.get(key) ?? "").trim();
-  const direct = ["flurstnr", "flurstuecksnummer", "flurstueck_nr", "fsnr"]
-    .map(text)
-    .find((value) => value);
+  const direct = boundaryField(props, FLURSTNR_KEYS);
   if (direct) return direct;
-  const zaehler = text("flstnrzae");
-  const nenner = text("flstnrnen");
-  return zaehler ? (nenner ? `${zaehler}/${nenner}` : zaehler) : "";
+  const zaehler = boundaryField(props, ZAEHLER_KEYS);
+  if (!zaehler) return "";
+  const nenner = boundaryField(props, NENNER_KEYS);
+  return nenner ? `${zaehler}/${nenner}` : zaehler;
 }
 
 async function initBoundaries() {

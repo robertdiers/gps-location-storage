@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 import zipfile
@@ -15,7 +16,9 @@ from shapely.ops import transform as shapely_transform
 from . import db
 
 
+logger = logging.getLogger(__name__)
 SHAPES_DIR = Path(os.getenv("SHAPES_DIR", "/shapes"))
+FLURSTUECK_ATTRIBUTES = {"gemarkung", "flurstnr", "flstnrzae", "flurstuecksnummer"}
 
 
 def reload_boundaries() -> int:
@@ -49,7 +52,7 @@ def _load_archive(archive: Path) -> int:
         with zipfile.ZipFile(archive) as zf:
             zf.extractall(tmp_path)
 
-        shp_files = [path for path in tmp_path.rglob("*.shp") if "flurstueck" in path.stem.lower()]
+        shp_files = [path for path in tmp_path.rglob("*.shp") if _is_flurstueck_shp(path)]
         if not shp_files:
             return 0
 
@@ -59,7 +62,10 @@ def _load_archive(archive: Path) -> int:
         for shp_file in shp_files:
             transformer = _transformer_for(shp_file)
             reader = shapefile.Reader(str(shp_file), encoding=_encoding_for(shp_file))
-            field_names = [field[0] for field in reader.fields[1:]]
+            field_names = [field[0].strip() for field in reader.fields[1:]]
+            if not (FLURSTUECK_ATTRIBUTES & {name.lower() for name in field_names}):
+                logger.warning("Flurstuecks-Attribute fehlen in %s, Layer wird uebersprungen", shp_file.name)
+                continue
             for record in reader.iterShapeRecords():
                 geom = shapely_shape(record.shape.__geo_interface__)
                 if geom.is_empty:
@@ -77,6 +83,11 @@ def _load_archive(archive: Path) -> int:
 
         db.insert_boundary_features(batch)
         return count
+
+
+def _is_flurstueck_shp(path: Path) -> bool:
+    stem = path.stem.lower()
+    return stem == "flurstueck" or stem.endswith("_flurstueck")
 
 
 def _transformer_for(shp_file: Path) -> Transformer:
