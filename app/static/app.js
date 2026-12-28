@@ -1,4 +1,5 @@
 const DEFAULT_CENTER = [50.8, 11.2];
+const BOUNDARY_LOAD_MIN_ZOOM = 14;
 const BOUNDARY_LABEL_MIN_ZOOM = 14;
 const BOUNDARY_LABEL_MAX_FEATURES = 120;
 
@@ -9,6 +10,8 @@ let selectedMarker = null;
 let currentPosition = null;
 let currentPositionMarker = null;
 let boundariesAvailable = false;
+let boundaryLoadTimer = null;
+let boundaryLoadSeq = 0;
 const rasterLayers = new Map();
 let rasterPollTimer = null;
 const RASTER_TOGGLE_KEY = "gps-location-raster-toggle";
@@ -68,7 +71,7 @@ form.addEventListener("submit", saveForm);
 photoForm.addEventListener("submit", uploadPhoto);
 boundariesToggle.addEventListener("change", () => {
   if (boundariesToggle.checked) loadBoundaries();
-  else boundariesLayer.clearLayers();
+  else clearBoundaries();
 });
 try {
   const savedRasterToggle = localStorage.getItem(RASTER_TOGGLE_KEY);
@@ -126,9 +129,7 @@ function syncBoundaryLabels() {
 if (hasLeaflet) {
   map.on("zoom", () => setBoundaryLabelsHidden(map.getZoom() < BOUNDARY_LABEL_MIN_ZOOM));
   map.on("zoomend", syncBoundaryLabels);
-  map.on("moveend", () => {
-    if (boundariesToggle.checked) loadBoundaries();
-  });
+  map.on("moveend", scheduleBoundaryLoad);
   map.on("click", onMapClick);
   syncBoundaryLabels();
 }
@@ -544,8 +545,27 @@ async function initBoundaries() {
   loadBoundaries();
 }
 
+function clearBoundaries() {
+  boundaryLoadSeq += 1;
+  boundariesLayer.clearLayers();
+  syncBoundaryLabels();
+}
+
+function scheduleBoundaryLoad() {
+  if (boundaryLoadTimer) clearTimeout(boundaryLoadTimer);
+  boundaryLoadTimer = setTimeout(() => {
+    boundaryLoadTimer = null;
+    if (boundariesToggle.checked) loadBoundaries();
+  }, 250);
+}
+
 async function loadBoundaries() {
   if (!boundariesAvailable || !hasLeaflet) return;
+  if (!boundariesToggle.checked || map.getZoom() < BOUNDARY_LOAD_MIN_ZOOM) {
+    clearBoundaries();
+    return;
+  }
+  const seq = ++boundaryLoadSeq;
   const bounds = map.getBounds();
   const bbox = [
     bounds.getWest(),
@@ -556,6 +576,7 @@ async function loadBoundaries() {
   const response = await fetch(`/api/boundaries?bbox=${bbox}`);
   if (!response.ok) return;
   const data = await response.json();
+  if (seq !== boundaryLoadSeq || !boundariesToggle.checked || map.getZoom() < BOUNDARY_LOAD_MIN_ZOOM) return;
   boundariesLayer.clearLayers();
   boundariesLayer.addData(data);
   syncBoundaryLabels();
